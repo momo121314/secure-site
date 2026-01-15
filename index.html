@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>صفحة خاصة</title>
+
+<style>
+body{
+    background:#0f0f0f;
+    color:#f0f0f0;
+    font-family:Arial;
+    padding:20px;
+}
+textarea,button{
+    width:100%;
+    margin:10px 0;
+    padding:10px;
+    background:#1c1c1c;
+    color:#fff;
+    border:1px solid #333;
+}
+button{cursor:pointer}
+</style>
+</head>
+<body>
+
+<h2>🔐 صفحة مشفرة</h2>
+
+<textarea id="input" rows="4" placeholder="اكتب النص هنا"></textarea>
+
+<button onclick="encrypt()">تشفير</button>
+<button onclick="decrypt()">فك التشفير</button>
+
+<textarea id="output" rows="4" readonly placeholder="النتيجة"></textarea>
+
+<script>
+/* ===== دخول ===== */
+const _p=[104,97,109,111,100,105,95,99,104,101,109,95,50,48,50,54];
+
+function block(){
+    document.body.innerHTML="<h1>🚫 ممنوع الدخول</h1>";
+}
+
+(function(){
+    const x=prompt("ادخل كلمة المرور:");
+    if(!x||x.length!==_p.length) return block();
+    for(let i=0;i<_p.length;i++){
+        if(x.charCodeAt(i)!==_p[i]) return block();
+    }
+})();
+
+/* ===== AES ===== */
+const FIXED_KEY="Only_One_Internal_Key";
+
+async function getKey(){
+    const e=new TextEncoder();
+    const base=await crypto.subtle.importKey(
+        "raw",e.encode(FIXED_KEY),"PBKDF2",false,["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+        {name:"PBKDF2",salt:e.encode("salt"),iterations:100000,hash:"SHA-256"},
+        base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]
+    );
+}
+
+async function encrypt(){
+    const txt=document.getElementById("input").value;
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const key=await getKey();
+    const enc=new TextEncoder().encode(txt);
+
+    const data=await crypto.subtle.encrypt(
+        {name:"AES-GCM",iv},key,enc
+    );
+
+    const out=new Uint8Array(iv.length+data.byteLength);
+    out.set(iv);
+    out.set(new Uint8Array(data),iv.length);
+
+    document.getElementById("output").value=
+        btoa(String.fromCharCode(...out));
+}
+
+async function decrypt(){
+    try{
+        const raw=Uint8Array.from(
+            atob(document.getElementById("input").value),
+            c=>c.charCodeAt(0)
+        );
+        const iv=raw.slice(0,12);
+        const data=raw.slice(12);
+        const key=await getKey();
+
+        const dec=await crypto.subtle.decrypt(
+            {name:"AES-GCM",iv},key,data
+        );
+
+        document.getElementById("output").value=
+            new TextDecoder().decode(dec);
+    }catch{
+        document.getElementById("output").value="❌ فشل فك التشفير";
+    }
+}
+</script>
+
+</body>
+</html>
